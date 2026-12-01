@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { Product, StoreConfig } from '../lib/types'
 import { Search, ShieldCheck, Star, Check, Clock, Menu, X, ChevronRight, ChevronDown } from 'lucide-react'
@@ -16,7 +16,14 @@ const CATEGORIES = [
 export default function Catalog() {
   const [products, setProducts] = useState<Product[]>([])
   const [config, setConfig] = useState<StoreConfig | null>(null)
-  const [filter, setFilter] = useState<{ category?: string; team?: string }>({})
+  const [searchParams, setSearchParams] = useSearchParams()
+  const filter = { category: searchParams.get('cat') || undefined, team: searchParams.get('team') || undefined }
+  const setFilter = (f: { category?: string; team?: string }) => {
+    const params = new URLSearchParams()
+    if (f.category) params.set('cat', f.category)
+    if (f.team) params.set('team', f.team)
+    setSearchParams(params, { replace: true })
+  }
   const [search, setSearch] = useState('')
   const [sizeFilter, setSizeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<'' | 'pronta' | 'importacao'>('')
@@ -39,6 +46,12 @@ export default function Catalog() {
     intervalRef.current = setInterval(() => setBannerIdx(i => (i + 1) % banners.length), 3500)
     return () => { if (intervalRef.current) clearInterval(intervalRef.current) }
   }, [banners.length])
+
+  if (!config) return (
+    <div className="min-h-screen bg-bg flex items-center justify-center">
+      <div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin" />
+    </div>
+  )
 
   const teamsByCategory = (cat: string) =>
     [...new Set(products.filter(p => p.category === cat).map(p => p.team))].sort()
