@@ -15,6 +15,7 @@ export interface Product {
   in_stock: boolean
   stock_quantity: number
   delivery_date: string | null
+  size_stock: Record<string, { qty: number; delivery: string | null }> | null
   is_new: boolean
   category: string
   active: boolean
@@ -32,6 +33,7 @@ export interface Order {
   price: number
   cost_price: number
   created_at: string
+  sold_at: string | null
 }
 
 export interface StoreConfig {
