@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { Routes, Route, NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { uploadImage } from '../lib/upload'
-import type { Product, Order, StoreConfig, OperationalCost } from '../lib/types'
+import type { Product, Order, StoreConfig } from '../lib/types'
 import { LayoutDashboard, Package, ShoppingCart, LogOut, Plus, Pencil, Trash2, TrendingUp, DollarSign, Archive, Calendar, Image, Settings, Upload, X, BarChart3, Save } from 'lucide-react'
 
 export default function Admin() {
