@@ -9,6 +9,7 @@ const CATEGORIES = [
   { key: 'Internacional', label: 'Times Internacionais', expandable: true },
   { key: 'Seleção', label: 'Seleções', expandable: true },
   { key: 'Feminina', label: 'Femininas', expandable: false },
+  { key: 'Infantil', label: 'Infantil', expandable: false },
   { key: 'Retrô', label: 'Retrô', expandable: false },
 ]
 
@@ -17,6 +18,8 @@ export default function Catalog() {
   const [config, setConfig] = useState<StoreConfig | null>(null)
   const [filter, setFilter] = useState<{ category?: string; team?: string }>({})
   const [search, setSearch] = useState('')
+  const [sizeFilter, setSizeFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'' | 'pronta' | 'importacao'>('')
   const [bannerIdx, setBannerIdx] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -29,7 +32,7 @@ export default function Catalog() {
       .then(({ data }) => { if (data) setConfig(data) })
   }, [])
 
-  const banners = config?.banner_images?.length ? config.banner_images : []
+  const banners = config?.banner_images?.length ? config.banner_images : ['/banner.jpeg']
 
   useEffect(() => {
     if (banners.length <= 1) return
@@ -40,12 +43,26 @@ export default function Catalog() {
   const teamsByCategory = (cat: string) =>
     [...new Set(products.filter(p => p.category === cat).map(p => p.team))].sort()
 
+  const allSizes = [...new Set(products.flatMap(p => p.sizes))].sort((a, b) => {
+    const order = ['PP', 'P', 'M', 'G', 'GG', 'XG', '2XL', '3XL']
+    return (order.indexOf(a) === -1 ? 99 : order.indexOf(a)) - (order.indexOf(b) === -1 ? 99 : order.indexOf(b))
+  })
+
   const filtered = products.filter(p => {
     if (filter.team && p.team !== filter.team) return false
     if (filter.category && !filter.team && p.category !== filter.category) return false
     if (search && !p.name.toLowerCase().includes(search.toLowerCase()) && !p.team.toLowerCase().includes(search.toLowerCase())) return false
+    if (sizeFilter && !p.sizes.includes(sizeFilter)) return false
+    if (statusFilter === 'pronta') {
+      const hasStock = p.size_stock ? Object.entries(p.size_stock).some(([s, v]) => v.qty > 0 && (!sizeFilter || s === sizeFilter)) : p.in_stock
+      if (!hasStock) return false
+    }
+    if (statusFilter === 'importacao') {
+      const allOut = p.size_stock ? Object.entries(p.size_stock).every(([s, v]) => !sizeFilter || s !== sizeFilter || v.qty === 0) : !p.in_stock
+      if (!allOut) return false
+    }
     return true
-  })
+  }).sort((a, b) => (b.is_new ? 1 : 0) - (a.is_new ? 1 : 0))
 
   const whatsappUrl = config ? `https://wa.me/${config.whatsapp}` : '#'
   const salesCount = config?.sales_count || 150
@@ -83,15 +100,16 @@ export default function Catalog() {
 
         {/* === HEADER COM BANNER === */}
         <section className="relative">
-          <div className="h-[200px] w-full relative overflow-hidden bg-card">
+          <div className="h-[140px] w-full relative overflow-hidden bg-card">
             {banners.length > 0 ? banners.map((url, i) => (
               <img key={i} src={url} alt=""
-                className="absolute inset-0 w-full h-full object-cover transition-opacity duration-700"
+                loading="eager" decoding="sync" fetchPriority="high"
+                className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700"
                 style={{ opacity: i === bannerIdx ? 1 : 0 }} />
             )) : (
               <div className="w-full h-full flex items-center justify-center"
                 style={{ backgroundImage: 'radial-gradient(circle at center, #242424 0%, #1A1A1A 100%)' }}>
-                <h1 className="font-black text-[28px] tracking-wider text-gold/30 uppercase">SOU FANÁTICO</h1>
+                <h1 className="font-black text-[28px] tracking-wider text-gold/30 uppercase">{config?.store_name || 'SOU FANÁTICO'}</h1>
               </div>
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-bg/90 via-bg/30 to-transparent" />
@@ -105,11 +123,11 @@ export default function Catalog() {
             )}
           </div>
 
-          <div className="absolute left-1/2 -translate-x-1/2 -bottom-[56px] z-10">
-            <div className="w-[120px] h-[120px] rounded-full p-[3px] bg-bg shadow-[0_4px_16px_rgba(0,0,0,0.7)]">
+          <div className="absolute left-1/2 -translate-x-1/2 -bottom-[66px] z-10">
+            <div className="w-[140px] h-[140px] rounded-full p-[3px] bg-bg shadow-[0_4px_16px_rgba(0,0,0,0.7)]">
               <div className="w-full h-full rounded-full border-[2.5px] border-gold overflow-hidden bg-card">
                 <img
-                  src={config?.profile_image || 'https://via.placeholder.com/120x120/1A1A1A/D4A017?text=D'}
+                  src={config?.profile_image || '/diego.jpeg'}
                   alt={config?.owner_name || 'Diego'}
                   className="w-full h-full object-cover"
                 />
@@ -119,9 +137,9 @@ export default function Catalog() {
         </section>
 
         {/* === PERFIL === */}
-        <section className="px-5 text-center mt-[68px]">
+        <section className="px-5 text-center mt-[78px]">
           <h2 className="font-bold text-[20px] text-text tracking-tight leading-tight">
-            SOU FANÁTICO
+            {config?.store_name || 'SOU FANÁTICO'}
           </h2>
           <div className="flex items-center justify-center gap-1.5 mt-1">
             <Check className="w-3 h-3 text-gold" />
@@ -139,14 +157,14 @@ export default function Catalog() {
 
           <div className="flex items-center justify-center gap-6 mt-4">
             <div className="flex flex-col items-center">
-              <span className="font-bold text-[20px] text-gold leading-none">{salesCount}+</span>
+              <span className="font-bold text-[20px] text-gold leading-none">+{salesCount}</span>
               <span className="text-[10px] text-muted mt-1">vendidas</span>
             </div>
             <div className="w-px h-8 bg-border/60" />
             <div className="flex flex-col items-center">
               <span className="font-bold text-[14px] text-gold leading-none">🚚</span>
-              <span className="text-[10px] text-muted mt-1">entrega grátis</span>
-              <span className="text-[9px] text-muted">na região</span>
+              <span className="text-[10px] text-muted mt-1">Entregamos em</span>
+              <span className="text-[9px] text-muted">toda região</span>
             </div>
             <div className="w-px h-8 bg-border/60" />
             <div className="flex flex-col items-center">
@@ -194,6 +212,36 @@ export default function Catalog() {
             </div>
           )}
 
+          {/* Filtros visíveis: tamanho */}
+          <div className="mt-3 flex gap-1.5 overflow-x-auto no-scrollbar">
+            <span className="text-[11px] text-muted font-medium shrink-0 self-center mr-0.5">Tamanho:</span>
+            {allSizes.map(s => (
+              <button key={s} onClick={() => setSizeFilter(sizeFilter === s ? '' : s)}
+                className={`shrink-0 px-3 py-[5px] rounded-full text-[11px] font-bold transition-colors ${
+                  sizeFilter === s ? 'bg-gold text-bg' : 'bg-elevated border border-border text-text'
+                }`}>
+                {s}
+              </button>
+            ))}
+          </div>
+
+          {/* Filtros visíveis: status */}
+          <div className="mt-2 flex gap-1.5">
+            <span className="text-[11px] text-muted font-medium shrink-0 self-center mr-0.5">Status:</span>
+            <button onClick={() => setStatusFilter(statusFilter === 'pronta' ? '' : 'pronta')}
+              className={`px-3 py-[5px] rounded-full text-[11px] font-bold transition-colors ${
+                statusFilter === 'pronta' ? 'bg-stock text-bg' : 'bg-elevated border border-border text-text'
+              }`}>
+              Pronta Entrega
+            </button>
+            <button onClick={() => setStatusFilter(statusFilter === 'importacao' ? '' : 'importacao')}
+              className={`px-3 py-[5px] rounded-full text-[11px] font-bold transition-colors ${
+                statusFilter === 'importacao' ? 'bg-order text-bg' : 'bg-elevated border border-border text-text'
+              }`}>
+              Importação
+            </button>
+          </div>
+
           <p className="text-[11px] text-muted mt-2">{filtered.length} camisas encontradas</p>
         </section>
 
@@ -222,15 +270,18 @@ export default function Catalog() {
                     ))}
                   </div>
                   <div className="mt-1.5">
-                    {p.in_stock ? (
-                      <span className="inline-flex items-center gap-1 border border-stock text-stock font-medium text-[9px] px-2 py-[3px] rounded">
-                        <Check className="w-2.5 h-2.5" /> Pronta entrega
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 border border-order text-order font-medium text-[9px] px-2 py-[3px] rounded">
-                        <Clock className="w-2.5 h-2.5" /> {p.delivery_date ? new Date(p.delivery_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : 'A definir'}
-                      </span>
-                    )}
+                    {(() => {
+                      const hasStock = p.size_stock ? Object.values(p.size_stock).some(s => s.qty > 0) : p.in_stock
+                      return hasStock ? (
+                        <span className="inline-flex items-center gap-1 border border-stock text-stock font-medium text-[9px] px-2 py-[3px] rounded">
+                          <Check className="w-2.5 h-2.5" /> Pronta entrega
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 border border-order text-order font-medium text-[9px] px-2 py-[3px] rounded">
+                          <Clock className="w-2.5 h-2.5" /> Sob encomenda
+                        </span>
+                      )
+                    })()}
                   </div>
                 </div>
               </Link>
@@ -262,7 +313,7 @@ export default function Catalog() {
           <div className="absolute inset-0 bg-black/50" onClick={() => { setMenuOpen(false); setExpanded(null) }} />
           <div className="absolute top-0 left-0 w-[80%] max-w-[320px] h-full bg-card animate-slide-in overflow-y-auto">
             <div className="bg-gold/90 px-4 py-4 flex items-center justify-between">
-              <h2 className="font-bold text-[18px] text-bg">SOU FANÁTICO</h2>
+              <h2 className="font-bold text-[18px] text-bg">{config?.store_name || 'SOU FANÁTICO'}</h2>
               <button onClick={() => { setMenuOpen(false); setExpanded(null) }}
                 className="w-8 h-8 rounded-full bg-bg/20 flex items-center justify-center text-bg">
                 <X className="w-5 h-5" />
@@ -297,6 +348,14 @@ export default function Catalog() {
                         isExpanded ? <ChevronDown className="w-4 h-4 text-muted" /> : <ChevronRight className="w-4 h-4 text-muted" />
                       )}
                     </button>
+                    {isExpanded && (
+                      <button onClick={() => selectCategory(cat.key)}
+                        className={`w-full px-8 py-2.5 text-left text-[13px] transition-colors ${
+                          filter.category === cat.key && !filter.team ? 'text-gold font-medium bg-gold/10' : 'text-gold hover:bg-elevated'
+                        }`}>
+                        Ver todos ({products.filter(p => p.category === cat.key).length})
+                      </button>
+                    )}
                     {isExpanded && teams.map(team => (
                       <button key={team} onClick={() => selectTeam(cat.key, team)}
                         className={`w-full px-8 py-2.5 text-left text-[14px] transition-colors ${
@@ -305,12 +364,6 @@ export default function Catalog() {
                         {team}
                       </button>
                     ))}
-                    {isExpanded && (
-                      <button onClick={() => selectCategory(cat.key)}
-                        className="w-full px-8 py-2.5 text-left text-[13px] text-gold hover:bg-elevated transition-colors">
-                        Ver todos ({products.filter(p => p.category === cat.key).length})
-                      </button>
-                    )}
                   </div>
                 )
               })}
