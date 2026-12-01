@@ -36,6 +36,16 @@ export interface Order {
   sold_at: string | null
 }
 
+export interface OperationalCost {
+  id: string
+  month: number
+  year: number
+  anuncios: number
+  frete: number
+  caixas: number
+  adesivo: number
+}
+
 export interface StoreConfig {
   id: number
   store_name: string

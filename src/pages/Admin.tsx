@@ -2,8 +2,8 @@ import { useEffect, useState, useRef } from 'react'
 import { Routes, Route, NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { uploadImage } from '../lib/upload'
-import type { Product, Order, StoreConfig } from '../lib/types'
-import { LayoutDashboard, Package, ShoppingCart, LogOut, Plus, Pencil, Trash2, TrendingUp, DollarSign, Archive, Calendar, Image, Settings, Upload, X, BarChart3 } from 'lucide-react'
+import type { Product, Order, StoreConfig, OperationalCost } from '../lib/types'
+import { LayoutDashboard, Package, ShoppingCart, LogOut, Plus, Pencil, Trash2, TrendingUp, DollarSign, Archive, Calendar, Image, Settings, Upload, X, BarChart3, Save } from 'lucide-react'
 
 export default function Admin() {
   const navigate = useNavigate()
@@ -62,20 +62,27 @@ export default function Admin() {
 function Dashboard() {
   const [orders, setOrders] = useState<Order[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  const [opCosts, setOpCosts] = useState(0)
 
   useEffect(() => {
     supabase.from('orders').select('*').eq('status', 'vendido')
       .then(({ data }) => { if (data) setOrders(data) })
     supabase.from('products').select('*')
       .then(({ data }) => { if (data) setProducts(data) })
+    const now = new Date()
+    supabase.from('operational_costs_diego').select('*')
+      .eq('month', now.getMonth()).eq('year', now.getFullYear()).single()
+      .then(({ data }) => {
+        if (data) setOpCosts((data.anuncios || 0) + (data.frete || 0) + (data.caixas || 0) + (data.adesivo || 0))
+      })
   }, [])
 
   const firstDay = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
   const soldOrders = orders.filter(o => new Date(o.sold_at || o.created_at) >= firstDay)
   const monthlyRevenue = soldOrders.reduce((sum, o) => sum + (o.price || 0), 0)
   const monthlyCost = soldOrders.reduce((sum, o) => sum + (o.cost_price || 0), 0)
-  const monthlyProfit = monthlyRevenue - monthlyCost
-  const avgMargin = soldOrders.length > 0 ? ((monthlyProfit / monthlyRevenue) * 100) : 0
+  const monthlyProfit = monthlyRevenue - monthlyCost - opCosts
+  const avgMargin = monthlyRevenue > 0 ? ((monthlyProfit / monthlyRevenue) * 100) : 0
   const totalStock = products.reduce((sum, p) => {
     if (p.size_stock) return sum + Object.values(p.size_stock).reduce((s, v: any) => s + (v.qty || 0), 0)
     return sum + (p.stock_quantity || 0)
@@ -107,6 +114,8 @@ function Reports() {
   const currentMonth = now.getMonth()
   const currentYear = now.getFullYear()
   const [selectedMonth, setSelectedMonth] = useState(currentMonth)
+  const [costs, setCosts] = useState({ anuncios: 0, frete: 0, caixas: 0, adesivo: 0 })
+  const [costsSaved, setCostsSaved] = useState(false)
 
   const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
@@ -115,15 +124,45 @@ function Reports() {
       .then(({ data }) => { if (data) setOrders(data) })
   }, [])
 
+  useEffect(() => {
+    supabase.from('operational_costs_diego').select('*')
+      .eq('month', selectedMonth).eq('year', currentYear).single()
+      .then(({ data }) => {
+        if (data) setCosts({ anuncios: data.anuncios || 0, frete: data.frete || 0, caixas: data.caixas || 0, adesivo: data.adesivo || 0 })
+        else setCosts({ anuncios: 0, frete: 0, caixas: 0, adesivo: 0 })
+      })
+    setCostsSaved(false)
+  }, [selectedMonth, currentYear])
+
+  async function saveCosts() {
+    const { data: existing } = await supabase.from('operational_costs_diego').select('id')
+      .eq('month', selectedMonth).eq('year', currentYear).single()
+    if (existing) {
+      await supabase.from('operational_costs_diego').update(costs).eq('id', existing.id)
+    } else {
+      await supabase.from('operational_costs_diego').insert({ month: selectedMonth, year: currentYear, ...costs })
+    }
+    setCostsSaved(true)
+    setTimeout(() => setCostsSaved(false), 2000)
+  }
+
   const soldOrders = orders.filter(o => {
     if (o.status !== 'vendido') return false
     const d = new Date(o.sold_at || o.created_at)
     return d.getMonth() === selectedMonth && d.getFullYear() === currentYear
   })
   const totalRevenue = soldOrders.reduce((sum, o) => sum + (o.price || 0), 0)
-  const totalCost = soldOrders.reduce((sum, o) => sum + (o.cost_price || 0), 0)
-  const totalProfit = totalRevenue - totalCost
-  const avgMargin = soldOrders.length > 0 ? ((totalProfit / totalRevenue) * 100) : 0
+  const totalProductCost = soldOrders.reduce((sum, o) => sum + (o.cost_price || 0), 0)
+  const totalOpCosts = (costs.anuncios || 0) + (costs.frete || 0) + (costs.caixas || 0) + (costs.adesivo || 0)
+  const totalProfit = totalRevenue - totalProductCost - totalOpCosts
+  const avgMargin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100) : 0
+
+  const costFields = [
+    { key: 'anuncios' as const, label: 'Anúncios' },
+    { key: 'frete' as const, label: 'Frete' },
+    { key: 'caixas' as const, label: 'Caixas' },
+    { key: 'adesivo' as const, label: 'Adesivo' },
+  ]
 
   return (
     <div className="space-y-4">
@@ -156,6 +195,35 @@ function Reports() {
           <DollarSign className="w-5 h-5 text-gold mb-2" />
           <p className="text-[11px] text-muted uppercase tracking-wide">Faturamento</p>
           <p className="font-bold text-[20px] text-gold mt-0.5">R$ {totalRevenue.toFixed(2).replace('.', ',')}</p>
+        </div>
+      </div>
+
+      <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+        <p className="font-bold text-[13px] text-text">Custos Operacionais — {monthNames[selectedMonth]}</p>
+        <div className="grid grid-cols-2 gap-3">
+          {costFields.map(({ key, label }) => (
+            <div key={key}>
+              <p className="text-[11px] text-muted mb-1">{label}</p>
+              <div className="flex items-center gap-1 bg-elevated border border-border rounded-lg px-3 py-2">
+                <span className="text-[12px] text-muted">R$</span>
+                <input type="number" min="0" step="0.01" value={costs[key] || ''}
+                  onChange={e => setCosts(prev => ({ ...prev, [key]: parseFloat(e.target.value) || 0 }))}
+                  placeholder="0,00"
+                  className="bg-transparent text-[14px] text-text font-bold w-full outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between pt-2 border-t border-border/50">
+          <div>
+            <p className="text-[11px] text-muted">Total custos</p>
+            <p className="font-bold text-[16px] text-danger">R$ {totalOpCosts.toFixed(2).replace('.', ',')}</p>
+          </div>
+          <button onClick={saveCosts}
+            className="flex items-center gap-1.5 px-4 py-2 bg-gold text-bg font-bold text-[12px] rounded-lg hover:brightness-110 transition-all">
+            <Save className="w-4 h-4" />
+            {costsSaved ? 'Salvo!' : 'Salvar'}
+          </button>
         </div>
       </div>
 
