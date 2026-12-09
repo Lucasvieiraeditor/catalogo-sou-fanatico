@@ -1,11 +1,12 @@
 import { supabase } from './supabase'
+import { compressImage } from './compressImage'
 
 export async function uploadImage(file: File, bucket: string, folder: string): Promise<string | null> {
-  const ext = file.name.split('.').pop() || 'jpg'
-  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+  const compressed = await compressImage(file)
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`
 
-  const { error } = await supabase.storage.from(bucket).upload(path, file, {
-    cacheControl: '3600',
+  const { error } = await supabase.storage.from(bucket).upload(path, compressed, {
+    cacheControl: '604800',
     upsert: false,
   })
   if (error) {

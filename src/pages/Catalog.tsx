@@ -33,10 +33,35 @@ export default function Catalog() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
-    supabase.from('products').select('*').eq('active', true).order('created_at', { ascending: false })
-      .then(({ data }) => { if (data) setProducts(data) })
-    supabase.from('store_config').select('*').single()
-      .then(({ data }) => { if (data) setConfig(data) })
+    const productsKey = 'sf_cache_catalog_products'
+    const configKey = 'sf_cache_catalog_config'
+
+    // Stale-while-revalidate: show cached data instantly, refresh in background
+    try {
+      const cachedProducts = sessionStorage.getItem(productsKey)
+      if (cachedProducts) setProducts(JSON.parse(cachedProducts))
+      const cachedConfig = sessionStorage.getItem(configKey)
+      if (cachedConfig) setConfig(JSON.parse(cachedConfig))
+    } catch {}
+
+    supabase.from('products')
+      .select('id,team,name,price,old_price,image_url,sizes,size_stock,in_stock,is_new,category')
+      .eq('active', true).order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) {
+          setProducts(data as unknown as Product[])
+          try { sessionStorage.setItem(productsKey, JSON.stringify(data)) } catch {}
+        }
+      })
+    supabase.from('store_config')
+      .select('id,store_name,owner_name,whatsapp,tagline,profile_image,banner_images,sales_count')
+      .single()
+      .then(({ data }) => {
+        if (data) {
+          setConfig(data as unknown as StoreConfig)
+          try { sessionStorage.setItem(configKey, JSON.stringify(data)) } catch {}
+        }
+      })
   }, [])
 
   const banners = config?.banner_images?.length ? config.banner_images : ['/banner.jpeg']
@@ -265,7 +290,7 @@ export default function Catalog() {
               <Link key={p.id} to={`/produto/${p.id}`}
                 className="bg-card rounded-xl overflow-hidden border border-border flex flex-col hover:border-gold/40 transition-colors">
                 <div className="relative w-full aspect-square bg-elevated overflow-hidden">
-                  <img src={p.image_url || 'https://via.placeholder.com/200x200/242424/999999?text=Camisa'} alt={p.name} className="w-full h-full object-cover" />
+                  <img src={p.image_url || 'https://via.placeholder.com/200x200/242424/999999?text=Camisa'} alt={p.name} className="w-full h-full object-cover" loading="lazy" decoding="async" />
                   {p.is_new && (
                     <span className="absolute top-0 right-0 bg-gold text-bg font-bold text-[9px] px-2 py-[3px] rounded-bl-lg tracking-wider">NOVO</span>
                   )}

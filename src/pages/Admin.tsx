@@ -62,18 +62,27 @@ export default function Admin() {
 function Dashboard() {
   const [orders, setOrders] = useState<Order[]>([])
   const [products, setProducts] = useState<Product[]>([])
-  const [opCosts, setOpCosts] = useState(0)
+  const [opCosts, setOpCosts] = useState<number | null>(null)
+  const [loadingDash, setLoadingDash] = useState(true)
 
   useEffect(() => {
-    supabase.from('orders').select('*').eq('status', 'vendido')
-      .then(({ data }) => { if (data) setOrders(data) })
-    supabase.from('products').select('*')
-      .then(({ data }) => { if (data) setProducts(data) })
+    let done = 0
+    const check = () => { done++; if (done >= 3) setLoadingDash(false) }
+
+    supabase.from('orders')
+      .select('id,price,cost_price,sold_at,created_at')
+      .eq('status', 'vendido')
+      .then(({ data }) => { if (data) setOrders(data as unknown as Order[]); check() })
+    supabase.from('products')
+      .select('id,size_stock,stock_quantity')
+      .then(({ data }) => { if (data) setProducts(data as unknown as Product[]); check() })
     const now = new Date()
     supabase.from('operational_costs_diego').select('*')
       .eq('month', now.getMonth()).eq('year', now.getFullYear()).single()
       .then(({ data }) => {
         if (data) setOpCosts((data.anuncios || 0) + (data.frete || 0) + (data.caixas || 0) + (data.adesivo || 0))
+        else setOpCosts(0)
+        check()
       })
   }, [])
 
@@ -81,7 +90,7 @@ function Dashboard() {
   const soldOrders = orders.filter(o => new Date(o.sold_at || o.created_at) >= firstDay)
   const monthlyRevenue = soldOrders.reduce((sum, o) => sum + (o.price || 0), 0)
   const monthlyCost = soldOrders.reduce((sum, o) => sum + (o.cost_price || 0), 0)
-  const monthlyProfit = monthlyRevenue - monthlyCost - opCosts
+  const monthlyProfit = monthlyRevenue - monthlyCost - (opCosts || 0)
   const avgMargin = monthlyRevenue > 0 ? ((monthlyProfit / monthlyRevenue) * 100) : 0
   const totalStock = products.reduce((sum, p) => {
     if (p.size_stock) return sum + Object.values(p.size_stock).reduce((s, v: any) => s + (v.qty || 0), 0)
@@ -94,6 +103,12 @@ function Dashboard() {
     { icon: Archive, label: 'Estoque Total', value: `${totalStock} peças`, color: 'text-text' },
     { icon: Calendar, label: 'Vendas do Mês', value: `${soldOrders.length}`, color: 'text-order' },
   ]
+
+  if (loadingDash) return (
+    <div className="flex items-center justify-center py-12">
+      <div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin" />
+    </div>
+  )
 
   return (
     <div className="grid grid-cols-2 gap-3">
@@ -120,8 +135,10 @@ function Reports() {
   const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
   useEffect(() => {
-    supabase.from('orders').select('*').order('created_at', { ascending: false })
-      .then(({ data }) => { if (data) setOrders(data) })
+    supabase.from('orders')
+      .select('id,product_name,size,customer_name,price,cost_price,status,sold_at,created_at')
+      .order('created_at', { ascending: false })
+      .then(({ data }) => { if (data) setOrders(data as unknown as Order[]) })
   }, [])
 
   useEffect(() => {
@@ -587,15 +604,15 @@ function OrdersManager() {
     const now = new Date()
     const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
     Promise.all([
-      supabase.from('orders').select('*').eq('status', 'novo').order('created_at', { ascending: false }),
-      supabase.from('orders').select('*').neq('status', 'novo').or(`created_at.gte.${firstDay},sold_at.gte.${firstDay}`).order('created_at', { ascending: false }),
+      supabase.from('orders').select('id,product_id,product_name,size,customer_name,customer_phone,status,price,cost_price,created_at,sold_at').eq('status', 'novo').order('created_at', { ascending: false }),
+      supabase.from('orders').select('id,product_id,product_name,size,customer_name,customer_phone,status,price,cost_price,created_at,sold_at').neq('status', 'novo').or(`created_at.gte.${firstDay},sold_at.gte.${firstDay}`).order('created_at', { ascending: false }),
     ]).then(([pendingRes, recentRes]) => {
-      const all = [...(pendingRes.data || []), ...(recentRes.data || [])]
+      const all = [...(pendingRes.data || []), ...(recentRes.data || [])] as unknown as Order[]
       all.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       setOrders(all)
     })
-    supabase.from('products').select('*').eq('active', true).order('team')
-      .then(({ data }) => { if (data) setProducts(data) })
+    supabase.from('products').select('id,team,name,price,cost_price,sizes,size_stock').eq('active', true).order('team')
+      .then(({ data }) => { if (data) setProducts(data as unknown as Product[]) })
   }, [])
 
   function selectProduct(id: string) {
