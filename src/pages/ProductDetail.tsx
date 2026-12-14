@@ -60,14 +60,14 @@ export default function ProductDetail() {
   }
 
   const whatsappMsg = encodeURIComponent(
-    `Olá! Tenho interesse na camisa ${product.team} - ${product.name}, tamanho ${selectedSize}. Vi no catálogo online.`
+    `Olá! Tenho interesse na camisa ${product.team} - ${product.name}${product.type ? ` (${product.type.trim()})` : ''}, tamanho ${selectedSize}. Vi no catálogo online.`
   )
   const whatsappUrl = `https://wa.me/${config?.whatsapp || '5518997136772'}?text=${whatsappMsg}`
 
   async function confirmOrder() {
     await supabase.from('orders').insert({
       product_id: product!.id,
-      product_name: `${product!.team} - ${product!.name}`,
+      product_name: `${product!.team} - ${product!.name}${product!.type ? ` (${product!.type.trim()})` : ''}`,
       size: selectedSize,
       status: 'novo',
       price: product!.price,
